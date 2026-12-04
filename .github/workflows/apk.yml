@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -30,3 +32,12 @@ jobs:
         with:
           name: CanalPrivado-apk
           path: android/app/build/outputs/apk/release/*.apk
+      - name: Publicar APK (Release "ultima-versao" e ramo "apk")
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cp app/build/outputs/apk/release/*.apk $RUNNER_TEMP/CanalPrivado.apk
+          gh release delete ultima-versao --yes --cleanup-tag || true
+          gh release create ultima-versao $RUNNER_TEMP/CanalPrivado.apk --title "Canal Privado (última versão)" --notes "APK compilado de ${GITHUB_SHA::7}"
+          cd $RUNNER_TEMP && rm -rf apkrepo && mkdir apkrepo && cd apkrepo && git init -q -b apk
+          cp ../CanalPrivado.apk . && git add . && git -c user.name=ci -c user.email=ci@local commit -qm "APK ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" apk
