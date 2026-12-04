@@ -1,0 +1,21 @@
+{
+  "name": "canal-privado-servidor",
+  "version": "1.0.0",
+  "description": "Servidor de encaminhamento do Canal Privado",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node test/e2e.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "private": true,
+  "devDependencies": {
+    "@signalapp/libsignal-client": "^0.109.0"
+  }
+}

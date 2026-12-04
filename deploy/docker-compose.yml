@@ -1,0 +1,40 @@
+# Servidor completo: encaminhamento + HTTPS automático (Caddy) + TURN para chamadas (coturn).
+# Copia .env.example para .env, preenche, e corre:  docker compose up -d
+services:
+  canal:
+    build: ../server
+    restart: unless-stopped
+    environment:
+      ADMIN_SETUP_CODE: ${ADMIN_SETUP_CODE}
+      TURN_SECRET: ${TURN_SECRET}
+      TURN_URLS: turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp
+    volumes:
+      - canal-data:/data
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${DOMAIN} --to canal:8080
+    volumes:
+      - caddy-data:/data
+
+  coturn:
+    image: coturn/coturn:latest
+    restart: unless-stopped
+    network_mode: host
+    command: >
+      -n --log-file=stdout
+      --listening-port=3478
+      --use-auth-secret --static-auth-secret=${TURN_SECRET}
+      --realm=${DOMAIN}
+      --no-cli --no-multicast-peers --fingerprint
+      --min-port=49160 --max-port=49200
+      --denied-peer-ip=10.0.0.0-10.255.255.255
+      --denied-peer-ip=172.16.0.0-172.31.255.255
+      --denied-peer-ip=192.168.0.0-192.168.255.255
+      --denied-peer-ip=127.0.0.0-127.255.255.255
+
+volumes:
+  canal-data:
+  caddy-data:
