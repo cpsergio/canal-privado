@@ -14,7 +14,6 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     signingConfigs {
@@ -45,6 +44,16 @@ android {
         isCoreLibraryDesugaringEnabled = true // exigido pela libsignal
     }
     kotlin { jvmToolchain(17) }
+
+    // Um APK por tipo de processador (muito mais pequeno). Quase todos os telemóveis atuais são arm64.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
+    }
 
     buildFeatures { compose = true }
     packaging { jniLibs { useLegacyPackaging = true } }

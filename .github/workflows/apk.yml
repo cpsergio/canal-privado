@@ -35,9 +35,12 @@ jobs:
       - name: Publicar APK (Release "ultima-versao" e ramo "apk")
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          cp app/build/outputs/apk/release/*.apk $RUNNER_TEMP/CanalPrivado.apk
+          ls -la app/build/outputs/apk/release/
+          unzip -l app/build/outputs/apk/release/*arm64*.apk | sort -k1 -n -r | head -15
+          cp app/build/outputs/apk/release/*arm64-v8a*.apk $RUNNER_TEMP/CanalPrivado.apk
+          cp app/build/outputs/apk/release/*armeabi-v7a*.apk $RUNNER_TEMP/CanalPrivado-32bits.apk
           gh release delete ultima-versao --yes --cleanup-tag || true
-          gh release create ultima-versao $RUNNER_TEMP/CanalPrivado.apk --title "Canal Privado (última versão)" --notes "APK compilado de ${GITHUB_SHA::7}"
+          gh release create ultima-versao $RUNNER_TEMP/CanalPrivado.apk $RUNNER_TEMP/CanalPrivado-32bits.apk --title "Canal Privado (última versão)" --notes "APK compilado de ${GITHUB_SHA::7}"
           cd $RUNNER_TEMP && rm -rf apkrepo && mkdir apkrepo && cd apkrepo && git init -q -b apk
           cp ../CanalPrivado.apk . && git add . && git -c user.name=ci -c user.email=ci@local commit -qm "APK ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" apk
