@@ -56,7 +56,15 @@ android {
     }
 
     buildFeatures { compose = true }
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            // Biblioteca de testes da libsignal: não é usada em produção e ocupa ~160 MB
+            excludes += "**/libsignal_jni_testing.so"
+        }
+    }
+    // NDK do ambiente de compilação: permite retirar os símbolos de depuração das bibliotecas nativas
+    System.getenv("ANDROID_NDK_LATEST_HOME")?.let { ndkPath = it }
 }
 
 dependencies {
