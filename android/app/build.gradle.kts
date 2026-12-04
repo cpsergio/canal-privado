@@ -62,9 +62,16 @@ android {
             // Biblioteca de testes da libsignal: não é usada em produção e ocupa ~160 MB
             excludes += "**/libsignal_jni_testing.so"
         }
+        // Bibliotecas para macOS/Windows que vêm dentro da libsignal e não servem no Android
+        resources { excludes += listOf("**/*.dylib", "**/*.dll", "**/*.jnilib") }
     }
     // NDK do ambiente de compilação: permite retirar os símbolos de depuração das bibliotecas nativas
-    System.getenv("ANDROID_NDK_LATEST_HOME")?.let { ndkPath = it }
+    System.getenv("ANDROID_NDK_LATEST_HOME")?.let { home ->
+        ndkPath = home
+        file("$home/source.properties").readLines()
+            .firstOrNull { it.startsWith("Pkg.Revision") }
+            ?.substringAfter("=")?.trim()?.let { ndkVersion = it }
+    }
 }
 
 dependencies {
