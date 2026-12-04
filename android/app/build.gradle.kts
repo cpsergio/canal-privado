@@ -42,6 +42,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true // exigido pela libsignal
     }
     kotlin { jvmToolchain(17) }
 
@@ -50,6 +51,7 @@ android {
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     // Encriptação: protocolo Signal oficial (X3DH/PQXDH + Double Ratchet)
     implementation("org.signal:libsignal-android:0.109.0")
     // Chamadas de voz e vídeo (DTLS-SRTP)
