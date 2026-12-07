@@ -1,6 +1,6 @@
 # Canal Privado
 
-App Android de mensagens e chamadas (voz e vídeo) com encriptação de ponta a ponta, ao estilo do Signal.
+App Android de chamadas de voz e vídeo com encriptação de ponta a ponta, ao estilo do Signal (sem mensagens de texto).
 **Quem instala só consegue falar contigo (o admin).** Os utilizadores não se veem nem podem falar entre si.
 
 ```
@@ -14,7 +14,7 @@ App Android de mensagens e chamadas (voz e vídeo) com encriptação de ponta a 
 
 | Peça | O que usa | O que o servidor vê |
 |---|---|---|
-| Mensagens | Protocolo Signal oficial (`libsignal` 0.109): PQXDH (resistente a computadores quânticos) + Double Ratchet | Só bytes cifrados, quem envia a quem e quando |
+| Sinalização das chamadas | Protocolo Signal oficial (`libsignal` 0.109): PQXDH (resistente a computadores quânticos) + Double Ratchet | Só bytes cifrados, quem envia a quem e quando |
 | Chamadas | WebRTC com DTLS-SRTP. A negociação (SDP) vai dentro de mensagens Signal, por isso a chamada é autenticada de ponta a ponta | Nada do áudio/vídeo; o TURN só reencaminha pacotes cifrados |
 | IP | As chamadas passam sempre pelo teu TURN, por isso nenhum lado fica a saber o IP do outro | — |
 | Convites | Cada convite leva a impressão digital da tua chave. A app do cliente recusa-se a continuar se o servidor lhe der outra chave (proteção contra interceção) | Só o hash do código |

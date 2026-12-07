@@ -300,6 +300,7 @@ class CallManager(private val ctx: Context, private val messenger: Messenger, pr
     @Synchronized
     private fun end(reason: String, notify: Boolean) {
         if (_state.value.phase == Phase.ENDED || _state.value.phase == Phase.IDLE) return
+        logCall(_state.value, reason)
         if (notify) messenger.sendSignal(_state.value.peer, JSONObject().put("kind", "call-end").put("callId", callId))
         timeout?.cancel()
         notifier.cancelCall()
@@ -316,6 +317,27 @@ class CallManager(private val ctx: Context, private val messenger: Messenger, pr
         @Suppress("DEPRECATION")
         audio.isSpeakerphoneOn = false
         _state.value = _state.value.copy(phase = Phase.ENDED, info = reason)
+    }
+
+    /** Guarda a chamada no histórico local (só no telemóvel) e avisa se foi perdida. */
+    private fun logCall(s: CallState, reason: String) {
+        val db = App.instance.db
+        val kind = if (s.video) "Videochamada" else "Chamada"
+        var missed = false
+        val text = when {
+            s.since > 0 -> {
+                val sec = (System.currentTimeMillis() - s.since) / 1000
+                "$kind ${if (s.incoming) "recebida" else "efetuada"} · %d:%02d".format(sec / 60, sec % 60)
+            }
+            s.incoming && reason == "Recusada" -> "$kind recusada"
+            s.incoming -> { missed = true; "$kind perdida" }
+            else -> "$kind efetuada · ${reason.lowercase()}"
+        }
+        db.addMessage(s.peer, !s.incoming, text, System.currentTimeMillis(), if (missed) 2 else 1)
+        if (missed) {
+            db.setUnread(s.peer, null)
+            notifier.missedCall(s.peer, db.contactName(s.peer), s.video)
+        }
     }
 
     /** Adaptador para não repetir os quatro métodos do SdpObserver. */

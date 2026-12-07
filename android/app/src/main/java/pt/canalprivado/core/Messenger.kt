@@ -16,7 +16,7 @@ import pt.canalprivado.net.Server
 import pt.canalprivado.net.ServerException
 
 /**
- * Lógica central: registo, envio/receção de mensagens encriptadas e sinalização de chamadas.
+ * Lógica central: registo e sinalização encriptada (protocolo Signal) das chamadas.
  * Formato do convite: https://o-teu-servidor.pt#CODIGO.IMPRESSAO_DIGITAL_DO_ADMIN
  */
 class Messenger(
@@ -128,22 +128,6 @@ class Messenger(
 
     // ---------- envio ----------
 
-    suspend fun sendText(peer: String, text: String) {
-        val ts = System.currentTimeMillis()
-        val id = db.addMessage(peer, true, text, ts, 0)
-        val ok = runCatching {
-            sendContent(peer, JSONObject().put("kind", "text").put("body", text).put("ts", ts), ephemeral = false)
-        }.onFailure { Log.w(TAG, "falha no envio", it) }.isSuccess
-        db.setStatus(id, if (ok) 1 else 2)
-    }
-
-    suspend fun retry(msgId: Long, peer: String, text: String) {
-        val ok = runCatching {
-            sendContent(peer, JSONObject().put("kind", "text").put("body", text).put("ts", System.currentTimeMillis()), false)
-        }.isSuccess
-        db.setStatus(msgId, if (ok) 1 else 2)
-    }
-
     /** Sinalização de chamada: encriptada como uma mensagem, mas não fica guardada no servidor. */
     fun sendSignal(peer: String, msg: JSONObject) {
         scope.launch { runCatching { sendContent(peer, msg, ephemeral = true) }.onFailure { Log.w(TAG, "sinal falhou", it) } }
@@ -176,18 +160,11 @@ class Messenger(
             try {
                 val plain = sendLock.withLock { crypto.decrypt(from, env.getInt("type"), env.getString("body")) }
                 val content = JSONObject(String(plain))
-                when (val kind = content.optString("kind")) {
-                    "text" -> {
-                        db.addMessage(from, false, content.getString("body"), e.optLong("ts", System.currentTimeMillis()), 1)
-                        if (openChat.value != from) {
-                            db.setUnread(from, null)
-                            notifier.message(from, db.contactName(from), content.getString("body"))
-                        }
-                    }
-                    else -> if (kind.startsWith("call-")) onCallSignal?.invoke(from, content)
-                }
+                // Só há chamadas: qualquer outro tipo de conteúdo é ignorado.
+                val kind = content.optString("kind")
+                if (kind.startsWith("call-")) onCallSignal?.invoke(from, content)
             } catch (ex: UntrustedIdentityException) {
-                db.addMessage(from, false, "⚠️ A chave de segurança deste contacto mudou. Mensagem bloqueada até verificares o número de segurança.", System.currentTimeMillis(), 2)
+                db.addMessage(from, false, "⚠️ A chave de segurança deste contacto mudou. Chamada bloqueada até verificares o número de segurança.", System.currentTimeMillis(), 2)
             } catch (ex: Exception) {
                 Log.w(TAG, "não foi possível desencriptar", ex)
                 // Sessão dessincronizada: apaga-a para que a próxima mensagem crie uma nova.

@@ -71,9 +71,9 @@ class MainActivity : ComponentActivity() {
             app.messenger.isAdmin -> {
                 val peer = openPeer
                 if (peer == null) ContactsScreen(onOpen = { openPeer = it })
-                else { BackHandler { openPeer = null }; ChatScreen(peer, onBack = { openPeer = null }) }
+                else { BackHandler { openPeer = null }; PeerScreen(peer, onBack = { openPeer = null }) }
             }
-            else -> ChatScreen(app.messenger.adminId, onBack = null)
+            else -> PeerScreen(app.messenger.adminId, onBack = null)
         }
     }
 }
@@ -95,7 +95,7 @@ fun SetupScreen(onDone: () -> Unit) {
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Icon(Icons.Default.Lock, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
         Text("Canal Privado", style = MaterialTheme.typography.headlineMedium)
-        Text("Mensagens e chamadas com encriptação de ponta a ponta.", style = MaterialTheme.typography.bodyMedium)
+        Text("Chamadas de voz e vídeo com encriptação de ponta a ponta.", style = MaterialTheme.typography.bodyMedium)
 
         OutlinedTextField(name, { name = it }, label = { Text("O teu nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         if (!adminMode) {
@@ -153,6 +153,7 @@ fun ContactsScreen(onOpen: (String) -> Unit) {
     var invite by remember { mutableStateOf<String?>(null) }
     var toRevoke by remember { mutableStateOf<Contact?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Contactos") }, actions = { ConnDot(connected) }) },
@@ -172,7 +173,17 @@ fun ContactsScreen(onOpen: (String) -> Unit) {
                 ListItem(
                     headlineContent = { Text(c.name) },
                     leadingContent = { Icon(Icons.Default.AccountCircle, null, Modifier.size(40.dp)) },
-                    trailingContent = { if (c.unread > 0) Badge { Text("${c.unread}") } },
+                    supportingContent = { if (c.unread > 0) Text("${c.unread} chamada(s) perdida(s)", color = MaterialTheme.colorScheme.error) },
+                    trailingContent = {
+                        Row {
+                            IconButton({ ctx.startActivity(Intent(ctx, CallActivity::class.java).putExtra("peer", c.id).putExtra("video", false)) }) {
+                                Icon(Icons.Default.Call, "Chamada")
+                            }
+                            IconButton({ ctx.startActivity(Intent(ctx, CallActivity::class.java).putExtra("peer", c.id).putExtra("video", true)) }) {
+                                Icon(Icons.Default.Videocam, "Videochamada")
+                            }
+                        }
+                    },
                     modifier = Modifier.combinedClickable(onClick = { onOpen(c.id) }, onLongClick = { toRevoke = c })
                 )
             }
@@ -180,7 +191,6 @@ fun ContactsScreen(onOpen: (String) -> Unit) {
     }
 
     invite?.let { text ->
-        val ctx = androidx.compose.ui.platform.LocalContext.current
         AlertDialog(
             onDismissRequest = { invite = null },
             title = { Text("Novo convite") },
@@ -213,30 +223,26 @@ fun ContactsScreen(onOpen: (String) -> Unit) {
     error?.let { AlertDialog(onDismissRequest = { error = null }, confirmButton = { TextButton({ error = null }) { Text("OK") } }, text = { Text(it) }) }
 }
 
-// ---------------- Conversa ----------------
+// ---------------- Contacto: chamadas e histórico ----------------
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(peer: String, onBack: (() -> Unit)?) {
+fun PeerScreen(peer: String, onBack: (() -> Unit)?) {
     val app = App.instance
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
     val changed by app.db.messagesChanged.collectAsStateWithLifecycle()
     val contacts by app.db.contacts.collectAsStateWithLifecycle()
     val connected by app.messenger.server.connected.collectAsStateWithLifecycle()
-    val messages = remember(changed, peer) { app.db.messages(peer) }
+    val history = remember(changed, peer) { app.db.messages(peer).reversed() }
     val name = contacts.firstOrNull { it.id == peer }?.name ?: ""
-    var text by remember { mutableStateOf("") }
     var safety by remember { mutableStateOf<String?>(null) }
-    val list = rememberLazyListState()
-    val fmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val fmt = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
 
     DisposableEffect(peer) {
         app.messenger.openChat.value = peer
         app.db.setUnread(peer, 0)
         onDispose { app.messenger.openChat.value = null }
     }
-    LaunchedEffect(messages.size) { if (messages.isNotEmpty()) list.animateScrollToItem(messages.size - 1) }
 
     val call = { video: Boolean ->
         ctx.startActivity(Intent(ctx, CallActivity::class.java).putExtra("peer", peer).putExtra("video", video))
@@ -245,50 +251,49 @@ fun ChatScreen(peer: String, onBack: (() -> Unit)?) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Column { Text(name.ifEmpty { "A ligar…" }); Text(if (connected) "Encriptado de ponta a ponta" else "Sem ligação", style = MaterialTheme.typography.labelSmall) } },
+                title = { Text(if (onBack == null) "Canal Privado" else name) },
                 navigationIcon = { onBack?.let { IconButton(it) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar") } } },
                 actions = {
-                    IconButton({ call(false) }) { Icon(Icons.Default.Call, "Chamada") }
-                    IconButton({ call(true) }) { Icon(Icons.Default.Videocam, "Videochamada") }
-                    IconButton({ safety = app.messenger.crypto.safetyNumber(peer) ?: "Envia ou recebe uma mensagem primeiro." }) {
+                    IconButton({ safety = app.messenger.crypto.safetyNumber(peer) ?: "Faz ou recebe uma chamada primeiro." }) {
                         Icon(Icons.Default.VerifiedUser, "Número de segurança")
                     }
+                    ConnDot(connected)
                 }
             )
-        },
-        modifier = Modifier.imePadding()
+        }
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
-            LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(messages, key = { it.id }) { msg ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (msg.outgoing) Arrangement.End else Arrangement.Start) {
-                        Column(
-                            Modifier
-                                .widthIn(max = 300.dp)
-                                .background(
-                                    if (msg.outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                    RoundedCornerShape(14.dp)
-                                )
-                                .padding(10.dp)
-                        ) {
-                            Text(msg.body)
-                            Text(
-                                fmt.format(Date(msg.ts)) + when { !msg.outgoing -> ""; msg.status == 0 -> " · a enviar"; msg.status == 2 -> " · falhou (toca para repetir)"; else -> " ✓" },
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = if (msg.outgoing && msg.status == 2) Modifier.combinedClickableCompat {
-                                    scope.launch { app.messenger.retry(msg.id, peer, msg.body) }
-                                } else Modifier
-                            )
-                        }
-                    }
+        Column(Modifier.padding(pad).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(32.dp))
+            Icon(Icons.Default.AccountCircle, null, Modifier.size(96.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(name.ifEmpty { "A ligar ao servidor…" }, style = MaterialTheme.typography.headlineSmall)
+            Text(if (connected) "🔒 Chamadas encriptadas de ponta a ponta" else "Sem ligação ao servidor",
+                style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.height(28.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Button(onClick = { call(false) }, enabled = connected, modifier = Modifier.height(64.dp)) {
+                    Icon(Icons.Default.Call, null); Spacer(Modifier.width(8.dp)); Text("Voz")
+                }
+                Button(onClick = { call(true) }, enabled = connected, modifier = Modifier.height(64.dp)) {
+                    Icon(Icons.Default.Videocam, null); Spacer(Modifier.width(8.dp)); Text("Vídeo")
                 }
             }
-            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("Mensagem") }, maxLines = 5)
-                IconButton(enabled = text.isNotBlank(), onClick = {
-                    val t = text.trim(); text = ""
-                    scope.launch { app.messenger.sendText(peer, t) }
-                }) { Icon(Icons.AutoMirrored.Filled.Send, "Enviar") }
+            Spacer(Modifier.height(28.dp))
+            HorizontalDivider()
+            if (history.isEmpty()) {
+                Text("Ainda não há chamadas.", Modifier.padding(24.dp), style = MaterialTheme.typography.bodyMedium)
+            }
+            LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                items(history, key = { it.id }) { h ->
+                    ListItem(
+                        headlineContent = {
+                            Text(h.body, color = if (h.status == 2) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                        },
+                        supportingContent = { Text(fmt.format(Date(h.ts))) },
+                        leadingContent = {
+                            Icon(if (h.outgoing) Icons.Default.CallMade else if (h.status == 2) Icons.Default.CallMissed else Icons.Default.CallReceived, null)
+                        }
+                    )
+                }
             }
         }
     }
@@ -308,9 +313,6 @@ fun ChatScreen(peer: String, onBack: (() -> Unit)?) {
         )
     }
 }
-
-@OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.combinedClickableCompat(onClick: () -> Unit) = this.combinedClickable(onClick = onClick)
 
 @Composable
 fun ConnDot(connected: Boolean) {

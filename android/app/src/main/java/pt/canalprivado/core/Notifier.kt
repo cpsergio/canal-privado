@@ -19,7 +19,7 @@ import pt.canalprivado.ui.MainActivity
 class Notifier(private val ctx: Context) {
     init {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH_MSG, "Mensagens", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CH_MSG, "Chamadas perdidas", NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(CH_CALL, "Chamadas", NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(CH_CONN, "Ligação ativa", NotificationManager.IMPORTANCE_MIN))
     }
@@ -27,8 +27,7 @@ class Notifier(private val ctx: Context) {
     private fun allowed() = ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     @SuppressLint("MissingPermission") // verificado em allowed()
-    /** Por privacidade, a notificação não mostra o texto (só quem enviou). */
-    fun message(peer: String, name: String, @Suppress("UNUSED_PARAMETER") body: String) {
+    fun missedCall(peer: String, name: String, video: Boolean) {
         if (!allowed()) return
         val pi = PendingIntent.getActivity(ctx, peer.hashCode(),
             Intent(ctx, MainActivity::class.java).putExtra("peer", peer).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -36,8 +35,8 @@ class Notifier(private val ctx: Context) {
         val n = NotificationCompat.Builder(ctx, CH_MSG)
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentTitle(name)
-            .setContentText("Nova mensagem")
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setContentText(if (video) "Videochamada perdida" else "Chamada perdida")
+            .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
             .setAutoCancel(true)
             .setContentIntent(pi)
             .build()
